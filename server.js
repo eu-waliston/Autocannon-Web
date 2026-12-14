@@ -125,7 +125,7 @@ async function run (current, { opts, steps, warmup, criteria }) {
   }
   if (!stages.length) throw new Error('Teste interrompido no aquecimento; nada foi salvo')
   const done = { ...current.meta, id: Date.now(), interrupted: current.stopped, stages, points: current.points }
-  history = [done, ...history].slice(0, 50)
+  history = [done, ...history].slice(0, 200)
   save()
   job = null
   broadcast('done', done)
@@ -162,6 +162,10 @@ http.createServer(async (req, res) => {
     if (route === 'GET /') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       return res.end(fs.readFileSync(path.join(__dirname, 'public', 'index.html')))
+    }
+    if (route === 'GET /analysis.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' })
+      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'analysis.js')))
     }
     if (route === 'GET /api/history') return json(res, 200, history)
     if (route === 'GET /api/events') {

@@ -4,35 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>autocannon web</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light;--bg:#eef2f4;--panel:#fff;--ink:#14232d;--mute:#5b6e7a;--line:#d3dde2;--accent:#1463c4;--bad:#c2362b;--good:#177a4b}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b23;--panel:#172731;--ink:#e6eef2;--mute:#93a7b3;--line:#2b404d;--accent:#62aaff;--bad:#ff7a6e;--good:#55cf94}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;max-width:1200px;margin:auto;padding:20px}
-h1{font-size:22px;margin:0 0 12px}h2{font-size:16px;margin:24px 0 8px}
-label{display:block;margin:8px 0;color:var(--mute);font-size:13px}
-input,select,textarea,button{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px}
-button{cursor:pointer}button.main{background:var(--accent);color:var(--panel);border:0;font-weight:600;margin:8px 0}
-button:disabled{opacity:.5;cursor:default}
+:root{color-scheme:light;--bg:#f6f7f9;--panel:#fff;--soft:#eef0f4;--ink:#171a21;--mute:#667085;--line:#e3e6ec;--accent:#3454d1;--on:#fff;--bad:#c4322b;--good:#14804a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101217;--panel:#181b22;--soft:#22262f;--ink:#eceef3;--mute:#969eae;--line:#2b303b;--accent:#8ba2ff;--on:#101217;--bad:#ff8077;--good:#56d195}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Instrument Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--panel) 85%,transparent);backdrop-filter:blur(12px)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:1360px;margin:auto;padding:12px 24px}
+.brand{display:flex;align-items:center;gap:12px}.brand svg{flex:none}
+h1{margin:0;font-size:19px;line-height:1.2;font-weight:600;letter-spacing:-.025em}h1 span{color:var(--accent);font-weight:400}
+.brand p{margin:0;font-size:12px;color:var(--mute)}
+#pill{display:flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--line);border-radius:99px;font-size:12.5px;color:var(--mute);white-space:nowrap}
+#pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mute)}
+#pill.on::before{background:var(--good)}#pill.busy{color:var(--ink)}#pill.busy::before{background:var(--accent);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){#pill::before{animation:none!important}}
+@media(max-width:860px){.top{padding:10px 12px}.brand p{display:none}}h2,h3{font-size:14px;font-weight:600;margin:0 0 10px}
+main{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;max-width:1360px;margin:auto;padding:24px}
+form{align-self:start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+label{display:block;margin:0 0 10px;color:var(--mute);font-size:12.5px;font-weight:500}
+input,select,textarea{display:block;width:100%;margin-top:4px;font:inherit;color:var(--ink);background:var(--soft);border:1px solid transparent;border-radius:8px;padding:8px 10px}
+input[type=checkbox]{display:inline;margin:0 6px 0 0;accent-color:var(--accent)}
+button{font:inherit;font-weight:500;cursor:pointer;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button:hover:not(:disabled){background:var(--soft)}button:disabled{opacity:.45;cursor:default}
+form>button{width:100%;margin:4px 0}button.main,button.main:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--on)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));background:var(--panel);border-radius:6px}
-.stats div{padding:14px}.stats b{display:block;font-size:26px;font-weight:600}.stats span,small{color:var(--mute)}
-canvas{width:100%;height:170px;background:var(--panel);border-radius:6px}
-.bar{display:grid;grid-template-columns:50px 1fr 90px;gap:8px;align-items:center}
-.bar i{height:10px;background:var(--accent);min-width:2px}
-.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}
-td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}td button{width:auto;padding:2px 8px}
-#alerts p{border-left:4px solid var(--bad);padding:4px 10px}fieldset{border:1px solid var(--line);border-radius:4px}
-#msg{color:var(--bad)}.good{color:var(--good)}.bad{color:var(--bad)}
-@media(max-width:760px){main{grid-template-columns:1fr}}
+details{border-block:1px solid var(--line);padding:10px 0;margin:6px 0 12px}summary{cursor:pointer;font-weight:500;margin-bottom:4px}
+fieldset{border:0;padding:0;margin:14px 0 0}legend{font-weight:600;margin-bottom:8px}
+small{display:block;color:var(--mute);margin:0 0 10px}.row{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+section{min-width:0}
+nav{display:inline-flex;gap:4px;padding:4px;background:var(--soft);border-radius:11px;margin-bottom:16px}
+nav button{border:0;background:none;color:var(--mute)}nav button[aria-pressed=true]{background:var(--panel);color:var(--ink)}
+#status{color:var(--mute);margin:0 0 14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:16px}
+.stats:empty{display:none}.stats div{background:var(--panel);padding:16px}.stats span{display:block;color:var(--mute);font-size:12.5px}
+.stats b{display:block;font-size:30px;font-weight:500;letter-spacing:-.02em}.stats .good,.good{color:var(--good)}.stats .bad,.bad{color:var(--bad)}
+.card,figure,#steps:not(:empty),#compare{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 16px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:0 16px}figure{min-width:0}
+canvas{display:block;width:100%;height:180px}
+.bar{display:grid;grid-template-columns:50px 1fr 90px;gap:10px;align-items:center}.bar i{display:block;height:6px;border-radius:3px;background:var(--accent);min-width:2px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500}tr:last-child td{border-bottom:0}td button{padding:3px 9px}
+#pick label{font-size:14px;color:var(--ink)}
+#alerts p{background:var(--panel);border:1px solid var(--bad);border-radius:10px;padding:8px 12px}#msg{color:var(--bad)}
+@media(max-width:860px){main{grid-template-columns:1fr;padding:12px}}
 </style>
 </head>
 <body>
+<header>
+  <div class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="36" height="36" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)"/><path d="M6 21h5l4-11 4 14 3-8h4" fill="none" stroke="var(--on)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div><h1>autocannon <span>web</span></h1><p>Testes de carga HTTP</p></div>
+    </div>
+    <div id="pill" role="status">Conectando</div>
+  </div>
+</header>
 <main>
 <form id="form">
-  <h1>autocannon web</h1>
+  
   <label>URL<input name="url" type="url" required value="http://localhost:3000"></label>
   <label>Nome do teste<input name="title" placeholder="antes do cache"></label>
   <div class="row">
@@ -41,6 +71,7 @@ td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line);white-spac
     <label>Duração (s)<input name="duration" type="number" value="10" min="1" max="600"></label>
     <label>Pipelining<input name="pipelining" type="number" value="1" min="1" max="100"></label>
   </div>
+  <details><summary>Opções avançadas</summary>
   <small>Degraus: separe as conexões por vírgula (10,50,100,200). A duração vale para cada um.</small>
   <label>Aquecimento (s, descartado)<input name="warmup" type="number" value="3" min="0" max="120"></label>
   <label>Limite total de req/s (opcional)<input name="rate" type="number" min="1"></label>
@@ -51,25 +82,35 @@ td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line);white-spac
   <fieldset><legend>Critérios de aprovação (opcionais)</legend>
   <label>p99 máximo (ms)<input name="maxP99" type="number" min="0"></label>
   <label>Máximo de falhas<input name="maxFailures" type="number" min="0"></label>
-  <label>Req/s mínimo<input name="minRps" type="number" min="0"></label></fieldset>
+  <label>Req/s mínimo<input name="minRps" type="number" min="0"></label></fieldset></details>
   <button class="main" id="run">Iniciar teste</button>
   <button type="button" id="stop" disabled>Parar teste</button>
   <p id="msg" role="alert"></p>
   <small>Teste apenas servidores que você tem autorização para sobrecarregar.</small>
 </form>
 <section>
+  <nav aria-label="Visões"><button type="button" data-go="result" aria-pressed="true">Resultado</button><button type="button" data-go="history" aria-pressed="false">Histórico</button><button type="button" data-go="compare" aria-pressed="false">Comparar</button></nav>
+  <div data-tab="result">
   <p id="status" aria-live="polite">Preencha a URL e inicie um teste, ou abra um do histórico.</p>
   <div id="alerts" role="alert"></div>
   <div class="stats" id="stats"></div>
   <div class="scroll" id="steps"></div>
-  <h2>Requisições por segundo</h2><canvas id="rps"></canvas>
-  <h2>Latência média (ms)</h2><canvas id="lat"></canvas>
-  <h2>Falhas por segundo (erros e não 2xx)</h2><canvas id="err"></canvas>
-  <h2>CPU do gerador (%)</h2><canvas id="cpu"></canvas>
-  <h2>Percentis de latência</h2><div id="pct"></div>
-  <h2>Códigos de status</h2><p id="codes"></p>
-  <h2>Histórico</h2>
+  <div class="charts">
+  <figure><h2>Requisições por segundo</h2><canvas id="rps"></canvas></figure>
+  <figure><h2>Latência média (ms)</h2><canvas id="lat"></canvas></figure>
+  <figure><h2>Falhas por segundo (erros e não 2xx)</h2><canvas id="err"></canvas></figure>
+  <figure><h2>CPU do gerador (%)</h2><canvas id="cpu"></canvas></figure>
+  </div>
+  <div class="card"><h2>Percentis de latência</h2><div id="pct"></div></div>
+  <div class="card"><h2>Códigos de status</h2><div id="codes"></div></div></div>
+  <div data-tab="history" hidden><div class="card">
   <div class="scroll"><table><thead><tr><th>Teste<th>Req/s<th>p99<th>Resultado<th>Ações</tr></thead><tbody id="hist"></tbody></table></div>
+  </div></div>
+  <div data-tab="compare" hidden><div class="card">
+  <label>Tolerância de regressão (%)<input id="tolerance" type="number" value="10" min="1"></label>
+  <div id="pick" style="max-height:200px;overflow:auto"></div>
+  <p class="row"><button type="button" id="html" disabled>Baixar relatório HTML</button><button type="button" id="pdf" disabled>Salvar como PDF</button></p>
+  </div><div id="compare"></div></div>
 </section>
 </main>
 <script>
@@ -260,6 +301,26 @@ $('har').onchange = async e => {
 $('form').onsubmit = e => { e.preventDefault(); post('/api/run', { ...Object.fromEntries(new FormData(e.target)), har }) }
 $('stop').onclick = () => post('/api/stop', {})
 addEventListener('resize', draw)
+</script>
+<script src="/analysis.js"></script>
+<script>
+function tab (name) {
+  document.querySelectorAll('[data-tab]').forEach(e => { e.hidden = e.dataset.tab !== name })
+  document.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === name))
+  if (name === 'result') draw()
+}
+document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => tab(b.dataset.go) })
+$('hist').addEventListener('click', e => { if (['Abrir', 'Repetir'].includes(e.target.textContent) && !(e.target.textContent === 'Abrir' && running())) tab('result') })
+events.addEventListener('start', () => tab('result'))
+const pill = (text, state) => { $('pill').textContent = text; $('pill').className = state }
+const idle = () => pill('Pronto', 'on')
+const busy = () => pill('Teste em andamento', 'busy')
+events.addEventListener('state', e => JSON.parse(e.data) ? busy() : idle())
+events.addEventListener('start', busy)
+events.addEventListener('done', idle)
+events.addEventListener('fail', idle)
+events.addEventListener('error', () => pill('Sem conexão com o servidor', ''))
+$('form').addEventListener('invalid', e => e.target.closest('details')?.setAttribute('open', ''), true)
 </script>
 </body>
 </html>
