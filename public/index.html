@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>autocannon web</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f4;--panel:#fff;--ink:#14232d;--mute:#5b6e7a;--line:#d3dde2;--accent:#1463c4;--bad:#c2362b;--good:#177a4b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b23;--panel:#172731;--ink:#e6eef2;--mute:#93a7b3;--line:#2b404d;--accent:#62aaff;--bad:#ff7a6e;--good:#55cf94}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;max-width:1200px;margin:auto;padding:20px}
+h1{font-size:22px;margin:0 0 12px}h2{font-size:16px;margin:24px 0 8px}
+label{display:block;margin:8px 0;color:var(--mute);font-size:13px}
+input,select,textarea,button{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px}
+button{cursor:pointer}button.main{background:var(--accent);color:var(--panel);border:0;font-weight:600;margin:8px 0}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));background:var(--panel);border-radius:6px}
+.stats div{padding:14px}.stats b{display:block;font-size:26px;font-weight:600}.stats span,small{color:var(--mute)}
+canvas{width:100%;height:170px;background:var(--panel);border-radius:6px}
+.bar{display:grid;grid-template-columns:50px 1fr 90px;gap:8px;align-items:center}
+.bar i{height:10px;background:var(--accent);min-width:2px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}td button{width:auto;padding:2px 8px}
+#alerts p{border-left:4px solid var(--bad);padding:4px 10px}fieldset{border:1px solid var(--line);border-radius:4px}
+#msg{color:var(--bad)}.good{color:var(--good)}.bad{color:var(--bad)}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<form id="form">
+  <h1>autocannon web</h1>
+  <label>URL<input name="url" type="url" required value="http://localhost:3000"></label>
+  <label>Nome do teste<input name="title" placeholder="antes do cache"></label>
+  <div class="row">
+    <label>Método<select name="method"><option>GET<option>POST<option>PUT<option>PATCH<option>DELETE<option>HEAD</select></label>
+    <label>Conexões<input name="connections" value="10" title="Para teste em degraus: 10,50,100,200"></label>
+    <label>Duração (s)<input name="duration" type="number" value="10" min="1" max="600"></label>
+    <label>Pipelining<input name="pipelining" type="number" value="1" min="1" max="100"></label>
+  </div>
+  <small>Degraus: separe as conexões por vírgula (10,50,100,200). A duração vale para cada um.</small>
+  <label>Aquecimento (s, descartado)<input name="warmup" type="number" value="3" min="0" max="120"></label>
+  <label>Limite total de req/s (opcional)<input name="rate" type="number" min="1"></label>
+  <label>Cabeçalhos, um por linha<textarea name="headers" rows="2" placeholder="Content-Type: application/json"></textarea></label>
+  <label>Corpo<textarea name="body" rows="3"></textarea></label>
+  <label>Várias rotas: MÉTODO /caminho corpo<textarea name="routes" rows="3" placeholder='GET /produtos&#10;POST /carrinho {"id":1}'></textarea></label>
+  <label>Ou importar HAR (substitui as rotas)<input id="har" type="file" accept=".har,.json"></label>
+  <fieldset><legend>Critérios de aprovação (opcionais)</legend>
+  <label>p99 máximo (ms)<input name="maxP99" type="number" min="0"></label>
+  <label>Máximo de falhas<input name="maxFailures" type="number" min="0"></label>
+  <label>Req/s mínimo<input name="minRps" type="number" min="0"></label></fieldset>
+  <button class="main" id="run">Iniciar teste</button>
+  <button type="button" id="stop" disabled>Parar teste</button>
+  <p id="msg" role="alert"></p>
+  <small>Teste apenas servidores que você tem autorização para sobrecarregar.</small>
+</form>
+<section>
+  <p id="status" aria-live="polite">Preencha a URL e inicie um teste, ou abra um do histórico.</p>
+  <div id="alerts" role="alert"></div>
+  <div class="stats" id="stats"></div>
+  <div class="scroll" id="steps"></div>
+  <h2>Requisições por segundo</h2><canvas id="rps"></canvas>
+  <h2>Latência média (ms)</h2><canvas id="lat"></canvas>
+  <h2>Falhas por segundo (erros e não 2xx)</h2><canvas id="err"></canvas>
+  <h2>CPU do gerador (%)</h2><canvas id="cpu"></canvas>
+  <h2>Percentis de latência</h2><div id="pct"></div>
+  <h2>Códigos de status</h2><p id="codes"></p>
+  <h2>Histórico</h2>
+  <div class="scroll"><table><thead><tr><th>Teste<th>Req/s<th>p99<th>Resultado<th>Ações</tr></thead><tbody id="hist"></tbody></table></div>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+let points = [], base = null, shown = null, runs = []
+const fmt = n => n == null ? '–' : n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text ?? ''; if (cls) e.className = cls; return e }
+const label = r => (r.title || r.url) + ' (' + new Date(r.id).toLocaleString('pt-BR') + ')'
+
+function chart (id, key, color, unit) {
+  const c = $(id), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1
+  c.width = w * d; c.height = h * d
+  const g = c.getContext('2d'), css = getComputedStyle(document.body)
+  const ink = v => css.getPropertyValue(v)
+  g.scale(d, d)
+  const series = [points]
+  if (base && shown) series.push(base.points)
+  const max = Math.max(1, ...series.flat().map(p => p[key] || 0))
+  const n = Math.max(2, ...series.map(s => s.length))
+  const x = i => 8 + i * (w - 16) / (n - 1), y = v => h - 22 - v / max * (h - 44)
+  g.font = '12px system-ui'
+  g.fillStyle = ink('--mute')
+  g.fillText(fmt(max) + ' ' + unit, 8, 14)
+  g.fillText('0 s', 8, h - 6)
+  g.textAlign = 'center'; g.fillText(fmt(Math.round(n / 2)) + ' s', w / 2, h - 6)
+  g.textAlign = 'right'; g.fillText(n + ' s', w - 8, h - 6)
+  series.forEach((s, i) => {
+    g.strokeStyle = ink(i ? '--mute' : color)
+    g.setLineDash(i ? [5, 4] : [])
+    g.lineWidth = 2
+    g.beginPath()
+    s.forEach((p, j) => g[j ? 'lineTo' : 'moveTo'](x(j), y(p[key] || 0)))
+    g.stroke()
+  })
+  const at = c.hover == null ? -1 : Math.max(0, Math.min(n - 1, Math.round((c.hover - 8) / (w - 16) * (n - 1))))
+  if (points[at]) {
+    g.fillStyle = ink('--ink')
+    g.fillRect(x(at), 20, 1, h - 42)
+    const old = series[1]?.[at]
+    g.fillText((at + 1) + ' s, ' + points[at].connections + ' conexões: ' + fmt(points[at][key]) + ' ' + unit + (old ? ' (base: ' + fmt(old[key]) + ')' : ''), w - 8, 14)
+  }
+}
+const charts = [['rps', 'rps', '--accent', 'req/s'], ['lat', 'latency', '--accent', 'ms'], ['err', 'failed', '--bad', 'falhas'], ['cpu', 'cpu', '--accent', '%']]
+const draw = () => charts.forEach(a => chart(...a))
+charts.forEach(a => {
+  const c = $(a[0])
+  c.onpointermove = e => { c.hover = e.offsetX; chart(...a) }
+  c.onpointerleave = () => { c.hover = null; chart(...a) }
+})
+const best = r => r.stages.reduce((a, b) => b.rps > a.rps ? b : a)
+const status = r => r.interrupted ? 'Interrompido' : r.stages.some(s => s.pass === false) ? 'Reprovado' : r.stages.some(s => s.pass) ? 'Aprovado' : 'Sem critérios'
+
+function saturation (stages) {
+  for (let i = 1; i < stages.length; i++) {
+    if (stages[i].rps < stages[i - 1].rps * 1.1) return 'Saturação provável perto de ' + stages[i - 1].connections + ' conexões: o degrau seguinte ganhou menos de 10% em req/s.'
+  }
+  return stages.length > 1 ? 'Sem saturação nos degraus testados.' : ''
+}
+
+function differences (a, b) {
+  const get = r => ({ URL: r.url, método: r.method, conexões: r.stages.map(s => s.connections).join(), taxa: r.rate, pipelining: r.pipelining, duração: r.duration, aquecimento: r.warmup || 0, rotas: r.config?.routes || '', corpo: r.config?.body || '', cabeçalhos: r.config?.headers || '', HAR: JSON.stringify(r.config?.har || null) })
+  const x = get(a), y = get(b)
+  return Object.keys(x).filter(k => x[k] !== y[k])
+}
+const alertBox = list => $('alerts').replaceChildren(...list.filter(Boolean).map(t => el('p', t)))
+
+function stat (name, value, old, lowerIsBetter) {
+  const box = el('div')
+  box.append(el('span', name), el('b', fmt(value)))
+  if (old) {
+    const diff = (value - old) / old * 100
+    const good = lowerIsBetter ? diff < 0 : diff > 0
+    box.append(el('span', (diff > 0 ? '+' : '') + fmt(diff) + '% vs. base', diff ? (good ? 'good' : 'bad') : ''))
+  }
+  return box
+}
+
+function show (r, s = best(r)) {
+  shown = r; points = r.points
+  const old = base && best(base)
+  $('status').textContent = label(r) + '. ' + status(r) + '. ' + fmt(s.total) + ' requisições com ' + s.connections + ' conexões em ' + fmt(s.elapsed) + ' s.' + (base ? ' Base (tracejada): ' + label(base) : '')
+  const diff = base ? differences(r, base) : []
+  alertBox([
+    diff.length && 'Comparação pode enganar. A base difere em: ' + diff.join(', ') + '.',
+    r.stages.some(x => x.cpu > 90) && 'O gerador passou de 90% de CPU. Os números podem refletir o limite do autocannon, e não o do servidor.',
+    r.interrupted && 'Teste interrompido: resultados parciais.',
+    saturation(r.stages)])
+  $('stats').replaceChildren(
+    stat('Req/s (média)', s.rps, old?.rps),
+    stat('Latência média (ms)', s.latency.average, old?.latency.average, true),
+    stat('Latência p99 (ms)', s.latency.p99, old?.latency.p99, true),
+    stat('MB/s', s.bytes / 1e6, old && old.bytes / 1e6),
+    stat('Erros de conexão', s.errors, old?.errors, true),
+    stat('Respostas não 2xx', s.non2xx, old?.non2xx, true))
+  const table = el('table')
+  const row = (cells, tag) => { const tr = el('tr'); tr.append(...cells.map(c => el(tag, c))); table.append(tr); return tr }
+  row(['Conexões', 'Req/s', 'p99 (ms)', 'Falhas', 'CPU', 'Critérios'], 'th')
+  r.stages.forEach(x => {
+    const tr = row([x.connections, fmt(x.rps), fmt(x.latency.p99), fmt(x.errors + x.non2xx), x.cpu == null ? '–' : fmt(x.cpu) + '%', x.pass == null ? '–' : x.pass ? 'Aprovado' : 'Reprovado'], 'td')
+    const b = el('button', 'Ver'); b.onclick = () => show(r, x)
+    const td = el('td'); td.append(b); tr.append(td)
+  })
+  $('steps').replaceChildren(table)
+  $('pct').replaceChildren(...['p50', 'p75', 'p90', 'p97_5', 'p99', 'p99_9', 'max'].map(k => {
+    const line = el('div', '', 'bar'), bar = el('i'), track = el('div')
+    bar.style.width = (s.latency[k] / (s.latency.max || 1) * 100) + '%'
+    track.append(bar)
+    line.append(el('span', k.replace('_', ',')), track, el('span', fmt(s.latency[k]) + ' ms'))
+    return line
+  }))
+  $('codes').textContent = Object.entries(s.codes || {}).map(([code, v]) => code + ': ' + fmt(Number(v.count))).join('   ') || 'Nenhuma resposta recebida.'
+  draw()
+}
+
+function repeat (config) {
+  for (const f of $('form').elements) if (f.name) f.value = config[f.name] ?? ''
+  har = config.har || null
+  $('har').value = ''
+  $('form').requestSubmit()
+}
+
+function download (r) {
+  const a = el('a'), { config, ...data } = r
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+  a.download = 'teste-' + r.id + '.json'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+async function loadHistory () {
+  runs = await (await fetch('/api/history')).json()
+  $('hist').replaceChildren(...runs.map(r => {
+    const tr = el('tr'), actions = el('td')
+    const button = (text, fn) => { const b = el('button', text); b.onclick = fn; actions.append(b, ' ') }
+    button('Abrir', () => { if (!running()) show(r) })
+    button('Usar como base', () => { base = r; if (shown && !running()) show(shown) })
+    button('Baixar JSON', () => download(r))
+    if (r.config) button('Repetir', () => { if (!running()) repeat(r.config) })
+    button('Excluir', async () => {
+      if (actions.dataset.sure !== '1') { actions.dataset.sure = '1'; $('msg').textContent = 'Clique em Excluir de novo para confirmar.'; return }
+      await post('/api/delete', { id: r.id })
+      if (base?.id === r.id) base = null
+      loadHistory()
+    })
+    tr.append(el('td', label(r)), el('td', fmt(best(r).rps)), el('td', fmt(best(r).latency.p99) + ' ms'), el('td', status(r)), actions)
+    return tr
+  }))
+}
+
+const running = () => $('run').disabled
+function setRunning (on) { $('run').disabled = on; $('stop').disabled = !on }
+function begin (job) {
+  setRunning(true); shown = null; points = [...job.points]
+  $('status').textContent = job.phase || 'Iniciando ' + job.meta.url
+  for (const id of ['alerts', 'stats', 'steps', 'pct', 'codes']) $(id).replaceChildren()
+  live()
+  draw()
+}
+function live () {
+  const p = points.at(-1)
+  if (!p) return
+  $('stats').replaceChildren(
+    stat('Req/s agora', p.rps),
+    stat('Latência agora (ms)', p.latency),
+    stat('Falhas acumuladas', points.reduce((a, x) => a + x.failed, 0)),
+    stat('CPU do gerador (%)', p.cpu))
+  alertBox([p.cpu > 90 && 'O gerador está no limite de CPU.'])
+}
+
+const events = new EventSource('/api/events')
+const on = (type, fn) => events.addEventListener(type, e => fn(JSON.parse(e.data)))
+on('state', job => { if (job) begin(job); else setRunning(false); loadHistory() })
+on('start', begin)
+on('tick', p => { points.push(p); live(); draw() })
+on('phase', text => { $('status').textContent = text })
+on('done', r => { setRunning(false); show(r); loadHistory() })
+on('fail', f => { setRunning(false); $('msg').textContent = f.error })
+
+async function post (url, data) {
+  $('msg').textContent = ''
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+  if (!res.ok) $('msg').textContent = (await res.json()).error
+}
+let har = null
+$('har').onchange = async e => {
+  try { har = e.target.files[0] ? JSON.parse(await e.target.files[0].text()) : null } catch { har = null; e.target.value = ''; $('msg').textContent = 'Arquivo HAR inválido.' }
+}
+$('form').onsubmit = e => { e.preventDefault(); post('/api/run', { ...Object.fromEntries(new FormData(e.target)), har }) }
+$('stop').onclick = () => post('/api/stop', {})
+addEventListener('resize', draw)
+</script>
+</body>
+</html>

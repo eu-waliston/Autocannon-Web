@@ -1,0 +1,11 @@
+{
+  "name": "autocannon-web",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Interface web de análise para o autocannon",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "autocannon": "^8.0.0" },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}
